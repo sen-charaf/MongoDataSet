@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>PeMS D7 — Traffic Sensor Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"/>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg:        #f5f4f0;
+      --bg2:       #ffffff;
+      --card:      #fafaf8;
+      --border:    #e2e0d8;
+      --border2:   #d0cec4;
+      --txt:       #1a1916;
+      --txt2:      #6b6860;
+      --muted:     #a09e98;
+      --blue:      #1d6fa4;
+      --blue-lt:   #e8f2f9;
+      --green:     #1a7a4a;
+      --green-lt:  #e6f4ec;
+      --orange:    #c45c1a;
+      --orange-lt: #fdf0e6;
+      --red:       #b83232;
+      --red-lt:    #fceaea;
+      --purple:    #6d3fa0;
+      --purple-lt: #f2ecfa;
+      --teal:      #1a7a72;
+      --teal-lt:   #e6f4f3;
+      --amber:     #a07020;
+      --amber-lt:  #faf3e0;
+      --r:         10px;
+      --shadow:    0 1px 4px rgba(0,0,0,.08), 0 4px 16px rgba(0,0,0,.06);
+    }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body {
+      font-family:'DM Sans',sans-serif;
+      background:var(--bg);
+      color:var(--txt);
+      height:100vh;
+      overflow:hidden;
+      display:grid;
+      grid-template-rows:58px 1fr;
+      grid-template-columns:300px 1fr;
+    }
+
+    /* ── HEADER ── */
+    header {
+      grid-column:1/-1;
+      background:var(--bg2);
+      border-bottom:1px solid var(--border);
+      display:flex;
+      align-items:center;
+      gap:14px;
+      padding:0 20px;
+      box-shadow:0 1px 0 var(--border);
+    }
+    .logo {
+      width:34px;height:34px;border-radius:9px;
+      background:var(--blue);
+      display:flex;align-items:center;justify-content:center;
+      font-size:17px;flex-shrink:0;
+    }
+    .htitle { font-size:15px;font-weight:600;color:var(--txt); }
+    .htitle span { color:var(--blue); }
+    .hsub { font-size:11px;color:var(--muted);font-family:'DM Mono',monospace; }
+    .hstats { margin-left:auto;display:flex;gap:24px; }
+    .hstat .v {
+      font-family:'DM Mono',monospace;
+      font-size:18px;font-weight:500;
+      color:var(--blue);line-height:1;
+    }
+    .hstat .l {
+      font-size:10px;color:var(--muted);
+      text-transform:uppercase;letter-spacing:1px;
+    }
+    #conn {
+      display:flex;align-items:center;gap:6px;
+      padding:5px 12px;border-radius:20px;
+      font-size:11px;font-family:'DM Mono',monospace;
+      border:1px solid var(--border);
+      background:var(--card);color:var(--txt2);
+    }
+    .dot { width:7px;height:7px;border-radius:50%;background:var(--muted); }
+    .dot.on  { background:var(--green);animation:blink 2s infinite; }
+    .dot.err { background:var(--red); }
+    @keyframes blink{0%,100%{opacity:1}50%{opacity:.4}}
+
+    /* ── SIDEBAR ── */
+    aside {
+      background:var(--bg2);
+      border-right:1px solid var(--border);
+      overflow-y:auto;
+      display:flex;flex-direction:column;
+    }
+    aside::-webkit-scrollbar{width:3px}
+    aside::-webkit-scrollbar-thumb{background:var(--border2);border-radius:4px}
+
+    .sec { padding:14px 16px;border-bottom:1px solid var(--border); }
+    .sec-title {
+      font-size:10px;font-weight:600;text-transform:uppercase;
+      letter-spacing:1.8px;color:var(--muted);margin-bottom:10px;
+      display:flex;align-items:center;gap:8px;
+    }
+    .sec-title::after{content:'';flex:1;height:1px;background:var(--border)}
+
+    /* Load button */
+    #load-btn {
+      width:100%;padding:10px;
+      background:var(--blue);border:none;border-radius:var(--r);
+      color:#fff;font-family:'DM Sans',sans-serif;
+      font-size:13px;font-weight:600;cursor:pointer;
+      display:flex;align-items:center;justify-content:center;gap:8px;
+      transition:all .15s;margin-bottom:7px;
+      box-shadow:0 2px 8px rgba(29,111,164,.25);
+    }
+    #load-btn:hover:not(:disabled){background:#1560911;filter:brightness(1.05);transform:translateY(-1px)}
+    #load-btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+    #load-status{font-size:11px;color:var(--txt2);font-family:'DM Mono',monospace;text-align:center;min-height:16px}
+    #load-status.ok{color:var(--green)}
+    #load-status.err{color:var(--red)}
+
+    /* Filters */
+    .flabel{font-size:11px;color:var(--txt2);margin-bottom:5px;display:block;font-weight:500}
+    .fg{margin-bottom:10px}
+    select {
+      width:100%;padding:8px 28px 8px 10px;
+      background:var(--card);border:1px solid var(--border);
+      border-radius:8px;color:var(--txt);
+      font-family:'DM Sans',sans-serif;font-size:12px;
+      cursor:pointer;outline:none;transition:border-color .15s;
+      appearance:none;
+      background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23a09e98' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+      background-repeat:no-repeat;background-position:right 10px center;
+    }
+    select:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(29,111,164,.12)}
+    #apply-btn {
+      width:100%;padding:8px;background:transparent;
+      border:1.5px solid var(--blue);border-radius:8px;
+      color:var(--blue);font-family:'DM Sans',sans-serif;
+      font-size:12px;font-weight:600;cursor:pointer;transition:all .15s;
+    }
+    #apply-btn:hover{background:var(--blue-lt)}
+
+    /* Stats */
+    .sgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:4px}
+    .scard{
+      background:var(--card);border:1px solid var(--border);
+      border-radius:var(--r);padding:11px 10px;transition:border-color .15s;
+    }
+    .scard:hover{border-color:var(--border2)}
+    .sv{font-family:'DM Mono',monospace;font-size:19px;font-weight:500;line-height:1;margin-bottom:3px}
+    .sl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px}
+
+    /* Freeway pills */
+    .fw-grid{display:flex;flex-direction:column;gap:5px}
+    .fw-item{
+      display:flex;align-items:center;justify-content:space-between;
+      padding:8px 10px;background:var(--card);border:1px solid var(--border);
+      border-radius:8px;cursor:pointer;transition:all .12s;
+    }
+    .fw-item:hover{border-color:var(--blue);background:var(--blue-lt)}
+    .fw-name{font-size:13px;font-weight:600;color:var(--txt)}
+    .fw-pill{
+      font-family:'DM Mono',monospace;font-size:11px;
+      padding:2px 8px;border-radius:20px;
+      background:var(--blue-lt);color:var(--blue);font-weight:500;
+    }
+
+    /* Direction badges */
+    .dir-grid{display:flex;flex-wrap:wrap;gap:6px}
+    .dir-badge{
+      padding:4px 12px;border-radius:20px;font-size:12px;font-weight:600;
+      border:1.5px solid;cursor:pointer;transition:all .12s;font-family:'DM Mono',monospace;
+    }
+    .dir-badge:hover,.dir-badge.active{color:#fff !important;border-color:transparent !important}
+    .dir-N{color:var(--green);border-color:var(--green);background:var(--green-lt)}
+    .dir-N:hover,.dir-N.active{background:var(--green)}
+    .dir-S{color:var(--red);border-color:var(--red);background:var(--red-lt)}
+    .dir-S:hover,.dir-S.active{background:var(--red)}
+    .dir-E{color:var(--orange);border-color:var(--orange);background:var(--orange-lt)}
+    .dir-E:hover,.dir-E.active{background:var(--orange)}
+    .dir-W{color:var(--purple);border-color:var(--purple);background:var(--purple-lt)}
+    .dir-W:hover,.dir-W.active{background:var(--purple)}
+
+    /* MAP */
+    #map-wrap{position:relative;overflow:hidden}
+    #map{width:100%;height:100%}
+    .overlay{position:absolute;z-index:1000;pointer-events:none}
+    .overlay.tl{top:14px;left:14px}
+    .overlay.br{bottom:28px;right:14px}
+    .info-bar{
+      pointer-events:auto;
+      background:var(--bg2);border:1px solid var(--border);
+      border-radius:var(--r);padding:7px 13px;
+      font-family:'DM Mono',monospace;font-size:11px;color:var(--txt2);
+      box-shadow:var(--shadow);
+    }
+    .info-bar span{color:var(--blue);font-weight:500}
+    .legend{
+      pointer-events:auto;
+      background:var(--bg2);border:1px solid var(--border);
+      border-radius:var(--r);padding:11px 13px;
+      box-shadow:var(--shadow);
+    }
+    .leg-title{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:1.5px;color:var(--muted);margin-bottom:8px}
+    .leg-item{display:flex;align-items:center;gap:8px;margin-bottom:5px;font-size:11px;color:var(--txt2)}
+    .leg-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+
+    /* Loader */
+    #loader{
+      position:fixed;inset:0;background:rgba(245,244,240,.88);
+      display:none;flex-direction:column;align-items:center;justify-content:center;
+      gap:14px;z-index:9999;
+    }
+    .ring{
+      width:40px;height:40px;
+      border:3px solid var(--border2);
+      border-top-color:var(--blue);
+      border-radius:50%;animation:spin .8s linear infinite;
+    }
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .loader-txt{font-family:'DM Mono',monospace;font-size:12px;color:var(--blue)}
+
+    /* Toast */
+    #toast{
+      position:fixed;bottom:20px;left:50%;
+      transform:translateX(-50%) translateY(80px);
+      background:var(--bg2);border:1px solid var(--border);
+      border-radius:var(--r);padding:10px 20px;
+      font-size:13px;transition:transform .3s;z-index:9998;
+      max-width:320px;text-align:center;pointer-events:none;
+      box-shadow:var(--shadow);color:var(--txt2);
+    }
+    #toast.show{transform:translateX(-50%) translateY(0)}
+    #toast.ok{border-color:var(--green);color:var(--green)}
+    #toast.err{border-color:var(--red);color:var(--red)}
+
+    /* Leaflet popup override */
+    .leaflet-popup-content-wrapper{
+      background:var(--bg2)!important;
+      border:1px solid var(--border)!important;
+      border-radius:12px!important;
+      box-shadow:var(--shadow)!important;
+      color:var(--txt)!important;
+    }
+    .leaflet-popup-tip{background:var(--bg2)!important}
+    .leaflet-popup-close-button{color:var(--muted)!important}
+    .leaflet-popup-content{margin:10px 14px!important}
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🚦</div>
+  <div>
+    <div class="htitle">PeMS <span>D7</span> Sensor Map</div>
+    <div class="hsub">Caltrans · District 7 · Los Angeles</div>
+  </div>
+  <div class="hstats">
+    <div class="hstat"><div class="v" id="h-total">—</div><div class="l">Sensors</div></div>
+    <div class="hstat"><div class="v" id="h-fw">—</div><div class="l">Freeways</div></div>
+    <div class="hstat"><div class="v" id="h-shown">—</div><div class="l">Shown</div></div>
+  </div>
+  <div id="conn">
+    <div class="dot" id="dot"></div>
+    <span id="conn-txt">Connecting…</span>
+  </div>
+</header>
+
+<aside>
+
+  <!-- Load -->
+  <div class="sec">
+    <div class="sec-title">Data</div>
+    <button id="load-btn" onclick="loadCSV()">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <polyline points="21 15 21 19 3 19 3 15"/>
+        <polyline points="7 9 12 4 17 9"/>
+        <line x1="12" y1="4" x2="12" y2="16"/>
+      </svg>
+      Load CSV → MongoDB
+    </button>
+    <div id="load-status"></div>
+  </div>
+
+  <!-- Freeway filter -->
+  <div class="sec">
+    <div class="sec-title">Freeway</div>
+    <div class="fw-grid" id="fw-grid">
+      <div style="color:var(--muted);font-size:12px;text-align:center;padding:12px 0">Load data first</div>
+    </div>
+  </div>
+
+  <!-- Direction filter -->
+  <div class="sec">
+    <div class="sec-title">Direction</div>
+    <div class="dir-grid" id="dir-grid">
+      <div class="dir-badge dir-N" onclick="toggleDir('N',this)">N</div>
+      <div class="dir-badge dir-S" onclick="toggleDir('S',this)">S</div>
+      <div class="dir-badge dir-E" onclick="toggleDir('E',this)">E</div>
+      <div class="dir-badge dir-W" onclick="toggleDir('W',this)">W</div>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="sec">
+    <div class="sec-title">Stats</div>
+    <div class="sgrid">
+      <div class="scard"><div class="sv" style="color:var(--blue)" id="s-total">—</div><div class="sl">Total DB</div></div>
+      <div class="scard"><div class="sv" style="color:var(--green)" id="s-shown">—</div><div class="sl">On map</div></div>
+      <div class="scard"><div class="sv" style="color:var(--orange)" id="s-north">—</div><div class="sl">Northbound</div></div>
+      <div class="scard"><div class="sv" style="color:var(--red)" id="s-south">—</div><div class="sl">Southbound</div></div>
+    </div>
+  </div>
+
+  <!-- Freeway breakdown -->
+  <div class="sec" style="flex:1">
+    <div class="sec-title">By Freeway</div>
+    <div id="fw-breakdown" style="color:var(--muted);font-size:12px;text-align:center;padding:12px 0">Load data first</div>
+  </div>
+
+</aside>
+
+<div id="map-wrap">
+  <div id="map"></div>
+  <div class="overlay tl">
+    <div class="info-bar">Showing <span id="map-cnt">0</span> sensors · Click a marker for details</div>
+  </div>
+  <div class="overlay br">
+    <div class="legend">
+      <div class="leg-title">Direction</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#1a7a4a"></div>Northbound</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#b83232"></div>Southbound</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#c45c1a"></div>Eastbound</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#6d3fa0"></div>Westbound</div>
+    </div>
+  </div>
+</div>
+
+<div id="loader"><div class="ring"></div><div class="loader-txt" id="loader-txt">Loading…</div></div>
+<div id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script>
+  const API = "http://localhost:5000";
+
+  // ── Map ──────────────────────────────────────────────────
+  const map = L.map('map', { center:[33.95, -118.22], zoom:11 });
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    attribution:'© OpenStreetMap © CARTO', subdomains:'abcd', maxZoom:19
+  }).addTo(map);
+  map.zoomControl.setPosition('topright');
+
+  const cluster = L.markerClusterGroup({
+    maxClusterRadius:50,
+    showCoverageOnHover:false,
+    iconCreateFunction(c) {
+      const n = c.getChildCount(), s = n<10?34:n<50?42:50;
+      return L.divIcon({
+        html:`<div style="width:${s}px;height:${s}px;
+          background:rgba(29,111,164,.12);
+          border:2px solid rgba(29,111,164,.5);
+          border-radius:50%;
+          display:flex;align-items:center;justify-content:center;
+          font-family:'DM Mono',monospace;font-size:${s<42?11:13}px;
+          font-weight:500;color:#1d6fa4;">${n}</div>`,
+        className:'',iconSize:[s,s],iconAnchor:[s/2,s/2]
+      });
+    }
+  });
+  map.addLayer(cluster);
+
+  // ── Color by direction ───────────────────────────────────
+  const dirColor = { N:'#1a7a4a', S:'#b83232', E:'#c45c1a', W:'#6d3fa0' };
+  const dirLabel = { N:'Northbound', S:'Southbound', E:'Eastbound', W:'Westbound' };
+  const dirBg    = { N:'#e6f4ec',   S:'#fceaea',   E:'#fdf0e6',   W:'#f2ecfa' };
+
+  function mkMarker(s) {
+    const c = dirColor[s.direction] || '#888';
+    const icon = L.divIcon({
+      html:`<div style="width:12px;height:12px;background:${c};
+        border:2px solid rgba(255,255,255,.7);
+        border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,.25)"></div>`,
+      className:'',iconSize:[12,12],iconAnchor:[6,6]
+    });
+    const m = L.marker([s.latitude, s.longitude], { icon });
+    m.bindPopup(`
+      <div style="font-family:'DM Sans',sans-serif;min-width:190px;">
+        <div style="background:${dirBg[s.direction]||'#f5f4f0'};
+          border-radius:8px 8px 0 0;padding:10px 12px;
+          margin:-2px -2px 10px -2px;border-bottom:1px solid #e2e0d8;">
+          <div style="font-family:'DM Mono',monospace;font-size:10px;color:#a09e98;margin-bottom:2px">
+            Sensor ${s.sensor_id}
+          </div>
+          <div style="font-size:16px;font-weight:600;color:#1a1916">
+            Hwy ${s.fwy}
+          </div>
+          <div style="font-size:12px;color:#6b6860;margin-top:2px">
+            District ${s.district}
+          </div>
+        </div>
+        ${pr('Direction', `<span style="background:${dirBg[s.direction]||'#eee'};color:${dirColor[s.direction]||'#888'};
+          padding:2px 8px;border-radius:12px;font-size:12px;font-weight:600;font-family:'DM Mono',monospace">
+          ${s.direction} · ${dirLabel[s.direction]||s.direction}</span>`)}
+        ${pr('Coordinates', `<span style="font-family:'DM Mono',monospace;font-size:11px;color:#6b6860">
+          ${s.latitude.toFixed(5)}, ${s.longitude.toFixed(5)}</span>`)}
+      </div>`, { maxWidth:280 });
+    return m;
+  }
+
+  function pr(k,v) {
+    return `<div style="display:flex;justify-content:space-between;align-items:center;
+      padding:5px 0;border-bottom:1px solid #f0eeea;font-size:12px;">
+      <span style="color:#a09e98;font-weight:500">${k}</span>${v}</div>`;
+  }
+
+  function renderSensors(sensors) {
+    cluster.clearLayers();
+    sensors.forEach(s => cluster.addLayer(mkMarker(s)));
+    document.getElementById('map-cnt').textContent  = sensors.length;
+    document.getElementById('s-shown').textContent  = sensors.length;
+    document.getElementById('h-shown').textContent  = sensors.length;
+    if (sensors.length) map.fitBounds(cluster.getBounds(), { padding:[40,40] });
+  }
+
+  // ── State ────────────────────────────────────────────────
+  let activeFwy = null;
+  let activeDirs = new Set();
+
+  // ── API ──────────────────────────────────────────────────
+  async function checkHealth() {
+    try {
+      const d = await fetch(`${API}/api/health`).then(r=>r.json());
+      document.getElementById('dot').className = d.mongo==='connected' ? 'dot on' : 'dot err';
+      document.getElementById('conn-txt').textContent = d.mongo==='connected' ? 'MongoDB connected' : 'MongoDB error';
+    } catch {
+      document.getElementById('dot').className = 'dot err';
+      document.getElementById('conn-txt').textContent = 'Backend offline';
+    }
+  }
+
+  async function loadCSV() {
+    const btn = document.getElementById('load-btn');
+    const st  = document.getElementById('load-status');
+    btn.disabled = true; st.textContent = ''; st.className = '';
+    showLoader('Importing CSV into MongoDB…');
+    try {
+      const d = await fetch(`${API}/api/load`,{method:'POST'}).then(r=>r.json());
+      if (d.success) {
+        st.textContent = `✓ ${d.count} sensors imported`; st.className = 'ok';
+        toast(`✓ ${d.count} sensors saved to MongoDB`,'ok');
+        await loadAll();
+      } else {
+        st.textContent = `✗ ${d.error}`; st.className = 'err';
+        toast(`Error: ${d.error}`,'err');
+      }
+    } catch {
+      st.textContent = '✗ Cannot reach backend'; st.className = 'err';
+      toast('Backend unreachable','err');
+    } finally { btn.disabled=false; hideLoader(); }
+  }
+
+  async function fetchSensors(params={}) {
+    const q = new URLSearchParams(params).toString();
+    const d = await fetch(`${API}/api/sensors${q?'?'+q:''}`).then(r=>r.json());
+    if (d.success) renderSensors(d.sensors);
+  }
+
+  async function fetchStats() {
+    const d = await fetch(`${API}/api/stats`).then(r=>r.json());
+    if (!d.success) return;
+    document.getElementById('s-total').textContent = d.total;
+    document.getElementById('h-total').textContent = d.total;
+
+    // direction counts
+    const nc = d.by_direction.find(x=>x._id==='N')?.count || 0;
+    const sc = d.by_direction.find(x=>x._id==='S')?.count || 0;
+    document.getElementById('s-north').textContent = nc;
+    document.getElementById('s-south').textContent = sc;
+
+    // freeway buttons
+    document.getElementById('h-fw').textContent = d.by_fwy.length;
+    const grid = document.getElementById('fw-grid');
+    grid.innerHTML = '';
+    d.by_fwy.forEach(fw => {
+      const el = document.createElement('div');
+      el.className = 'fw-item';
+      el.id = `fw-btn-${fw._id}`;
+      el.innerHTML = `<span class="fw-name">Hwy ${fw._id}</span>
+        <span class="fw-pill">${fw.count}</span>`;
+      el.onclick = () => selectFwy(fw._id, el);
+      grid.appendChild(el);
+    });
+
+    // freeway breakdown bars
+    const bd = document.getElementById('fw-breakdown');
+    const max = Math.max(...d.by_fwy.map(x=>x.count));
+    bd.innerHTML = d.by_fwy.map(fw => `
+      <div style="margin-bottom:8px">
+        <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px">
+          <span style="font-weight:600;color:var(--txt)">Hwy ${fw._id}</span>
+          <span style="color:var(--muted);font-family:'DM Mono',monospace">${fw.count}</span>
+        </div>
+        <div style="background:var(--border);border-radius:4px;height:5px;overflow:hidden">
+          <div style="width:${(fw.count/max*100).toFixed(1)}%;height:100%;background:var(--blue);border-radius:4px;transition:width .5s"></div>
+        </div>
+      </div>`).join('');
+  }
+
+  function selectFwy(id, el) {
+    if (activeFwy === id) {
+      activeFwy = null;
+      document.querySelectorAll('.fw-item').forEach(e => {
+        e.style.background=''; e.style.borderColor=''; e.style.color='';
+      });
+    } else {
+      activeFwy = id;
+      document.querySelectorAll('.fw-item').forEach(e => {
+        e.style.background = ''; e.style.borderColor = ''; e.style.color = '';
+      });
+      el.style.background = 'var(--blue-lt)';
+      el.style.borderColor = 'var(--blue)';
+    }
+    applyFilters();
+  }
+
+  function toggleDir(dir, el) {
+    if (activeDirs.has(dir)) { activeDirs.delete(dir); el.classList.remove('active'); }
+    else { activeDirs.add(dir); el.classList.add('active'); }
+    applyFilters();
+  }
+
+  async function applyFilters() {
+    const params = {};
+    if (activeFwy) params.fwy = activeFwy;
+    if (activeDirs.size === 1) params.direction = [...activeDirs][0];
+    showLoader('Fetching from MongoDB…');
+    await fetchSensors(params);
+    hideLoader();
+  }
+
+  async function loadAll() {
+    await Promise.all([fetchSensors(), fetchStats()]);
+  }
+
+  const showLoader = t => {
+    document.getElementById('loader-txt').textContent = t;
+    document.getElementById('loader').style.display = 'flex';
+  };
+  const hideLoader = () => document.getElementById('loader').style.display = 'none';
+
+  let _tt;
+  function toast(msg, type='') {
+    const el = document.getElementById('toast');
+    el.textContent=msg; el.className='show '+type;
+    clearTimeout(_tt); _tt=setTimeout(()=>el.className='',3000);
+  }
+
+  (async()=>{
+    await checkHealth();
+    setInterval(checkHealth, 15000);
+    try { await loadAll(); } catch {}
+  })();
+</script>
+</body>
+</html>
